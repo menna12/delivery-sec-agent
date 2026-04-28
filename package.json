@@ -1,0 +1,350 @@
+{
+  "name": "delivery-sec-agent",
+  "displayName": "Delivery Sec Agent",
+  "description": "AI agent that triages security vulnerabilities, lint errors, formatting issues, and unit-test failures — from manual to intelligent delivery.",
+  "version": "0.4.2",
+  "publisher": "vodafone-storm",
+  "engines": {
+    "vscode": "^1.95.0"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "categories": [
+    "AI",
+    "Chat",
+    "Other"
+  ],
+  "keywords": [
+    "security",
+    "npm-audit",
+    "ai",
+    "chat-participant",
+    "vodafone",
+    "delivery"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onChatParticipant:vodafone-storm.delivery-sec",
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "chatParticipants": [
+      {
+        "id": "vodafone-storm.delivery-sec",
+        "fullName": "Delivery Sec Agent",
+        "name": "delivery-sec",
+        "description": "Your squad's AI security delivery agent",
+        "isSticky": true,
+        "commands": [
+          {
+            "name": "audit",
+            "description": "Run npm audit + AI triage of every gated finding"
+          },
+          {
+            "name": "explain",
+            "description": "Deep-dive on one CVE: impact, usage in your code, breaking-change risk"
+          },
+          {
+            "name": "fix",
+            "description": "Auto-remediate and draft a PR-ready commit with reasoning"
+          },
+          {
+            "name": "from-jenkins",
+            "description": "Triage a Jenkins audit report ZIP and propose fixes"
+          },
+          {
+            "name": "lint",
+            "description": "Run ESLint, triage every issue, optionally auto-fix"
+          },
+          {
+            "name": "prettier",
+            "description": "Run Prettier check, list mis-formatted files, optionally auto-format"
+          },
+          {
+            "name": "test",
+            "description": "Run unit tests, triage failures, suggest hypothesis-based fixes (read-only)"
+          },
+          {
+            "name": "lint-fix",
+            "description": "Apply ESLint --fix directly (with confirmation). One-shot — no triage discussion."
+          },
+          {
+            "name": "lint-dry",
+            "description": "Preview what ESLint --fix WOULD change, without writing (uses --fix-dry-run). Read-only."
+          },
+          {
+            "name": "prettier-fix",
+            "description": "Apply Prettier --write directly (with confirmation). One-shot — no discussion."
+          },
+          {
+            "name": "prettier-dry",
+            "description": "Preview which files Prettier would format, without writing. Read-only."
+          },
+          {
+            "name": "lint-suggest",
+            "description": "Propose a per-finding fix for every lint issue. You pick which to apply by replying 'apply 1,3,5' or 'apply all'."
+          }
+        ]
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "delivery-sec_runAudit",
+        "displayName": "Run npm audit",
+        "modelDescription": "Runs `npm audit --json` (prod-only, high severity) in the portal workspace and returns the structured findings as JSON. Use this to discover what vulnerabilities are currently gating the build.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "runAudit",
+        "icon": "$(shield)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": [
+                "low",
+                "moderate",
+                "high",
+                "critical"
+              ],
+              "description": "Minimum severity to report. Defaults to 'high' to match Jenkins gate."
+            }
+          }
+        }
+      },
+      {
+        "name": "delivery-sec_fetchCve",
+        "displayName": "Fetch CVE advisory",
+        "modelDescription": "Fetches a detailed advisory summary (description, affected versions, patched versions, CVSS score) from GitHub Security Advisories for a given GHSA or CVE ID. Use this after runAudit to understand what each vulnerability actually is.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "fetchCve",
+        "icon": "$(info)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "A GHSA ID (e.g. GHSA-xxxx-xxxx-xxxx) or CVE ID (e.g. CVE-2024-xxxxx)."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      },
+      {
+        "name": "delivery-sec_grepCodebase",
+        "displayName": "Search codebase",
+        "modelDescription": "Searches the portal codebase for a regex pattern and returns matching file paths with line numbers. Use this to check whether a vulnerable package's affected function is actually called from this project.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "grepCodebase",
+        "icon": "$(search)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": "string",
+              "description": "Regex pattern (JavaScript flavour). Use word boundaries and be specific to avoid false positives."
+            },
+            "globFilter": {
+              "type": "string",
+              "description": "Optional glob to restrict search (e.g. '**/*.ts'). Defaults to all source files."
+            }
+          },
+          "required": [
+            "pattern"
+          ]
+        }
+      },
+      {
+        "name": "delivery-sec_proposeOverride",
+        "displayName": "Propose package.json override",
+        "modelDescription": "Uses the portal's own auto-fix script to compute the lowest safe override for a transitive vulnerability and (optionally) writes it into package.json. Use this ONLY after you've decided a fix is safe.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "proposeOverride",
+        "icon": "$(tools)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "dryRun": {
+              "type": "boolean",
+              "description": "If true, only computes the plan without modifying files. Always start with true."
+            }
+          }
+        }
+      },
+      {
+        "name": "delivery-sec_parseJenkinsReport",
+        "displayName": "Parse Jenkins audit report",
+        "modelDescription": "Takes a path to a Jenkins NPM audit report (zip, folder, or audit-report.json) and returns the structured findings with proposed fixes. Use when the user drops a Jenkins failure report.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "parseJenkinsReport",
+        "icon": "$(file-zip)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Absolute path to the zip, unzipped folder, or audit-report.json."
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      },
+      {
+        "name": "delivery-sec_runEslint",
+        "displayName": "Run ESLint",
+        "modelDescription": "Runs ESLint across the portal source tree using the project's existing eslint config. Three modes: (default) check only, returns findings; (fix=true, dryRun=true) preview what --fix would change WITHOUT writing — uses --fix-dry-run; (fix=true, dryRun=false) actually applies --fix and mutates files. Always prefer dryRun=true to preview before applying.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "runEslint",
+        "icon": "$(symbol-rule)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "fix": {
+              "type": "boolean",
+              "description": "If true, runs in fix mode (either preview via dryRun, or actually applies). Default false (check only)."
+            },
+            "dryRun": {
+              "type": "boolean",
+              "description": "Only applies when fix=true. If true, uses --fix-dry-run (preview, no writes). If false, actually writes fixes. Default true when fix=true (safer)."
+            }
+          }
+        }
+      },
+      {
+        "name": "delivery-sec_runPrettier",
+        "displayName": "Run Prettier",
+        "modelDescription": "Runs Prettier in --check mode (read-only) by default, or --write to actually format the files. Returns the list of files that need formatting. Only call with write=true after user confirmation.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "runPrettier",
+        "icon": "$(paintcan)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "write": {
+              "type": "boolean",
+              "description": "If true, writes formatting changes to disk. Default false (check-only)."
+            }
+          }
+        }
+      },
+      {
+        "name": "delivery-sec_runTests",
+        "displayName": "Run unit tests",
+        "modelDescription": "Runs `npm run ntest` (Karma + Jasmine, headless Chrome, no watch). Captures stdout, parses out the FAILED specs and their stack traces. Slow — typical run is 3-6 minutes for the full suite.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "runTests",
+        "icon": "$(beaker)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {}
+        }
+      },
+      {
+        "name": "delivery-sec_readFile",
+        "displayName": "Read project file",
+        "modelDescription": "Reads a project file by its path (absolute, or relative to the portal root). Used to load failing spec files, components-under-test, or config files for triage. Returns plain text. Capped at 200 KB; longer files are truncated with a marker.",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "readFile",
+        "icon": "$(file)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Absolute path or path relative to the portal root."
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      },
+      {
+        "name": "delivery-sec_applyFileEdit",
+        "displayName": "Apply file edit (unique-match replace)",
+        "modelDescription": "Performs a precise text replacement in a project file. Verifies that `oldText` appears EXACTLY ONCE in the file before replacing — refuses to mutate if it appears 0 or >1 times (prevents corruption from ambiguous matches or stale snippets). Use after the user has explicitly approved a fix proposal (e.g. typed 'apply 3').",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "applyFileEdit",
+        "icon": "$(edit)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "Absolute path or path relative to the portal root."
+            },
+            "oldText": {
+              "type": "string",
+              "description": "The exact text to find. Include 1-3 lines of surrounding context to make it unique. Whitespace must match."
+            },
+            "newText": {
+              "type": "string",
+              "description": "The replacement text. To delete, pass an empty string."
+            }
+          },
+          "required": [
+            "path",
+            "oldText",
+            "newText"
+          ]
+        }
+      }
+    ],
+    "configuration": {
+      "title": "Delivery Sec Agent",
+      "properties": {
+        "deliverySecAgent.portalPath": {
+          "type": "string",
+          "default": "",
+          "description": "Absolute path to the EUUM portal (or any repo with scripts/security/). Leave blank to use the current workspace root."
+        },
+        "deliverySecAgent.preferredModelFamily": {
+          "type": "string",
+          "default": "claude-sonnet-4.5",
+          "description": "Preferred Copilot model family for agent reasoning. Falls back through the list if unavailable.",
+          "enum": [
+            "claude-sonnet-4.5",
+            "claude-sonnet-4",
+            "claude-3.7-sonnet",
+            "claude-3.5-sonnet",
+            "gpt-4o",
+            "gpt-4.1",
+            "gpt-5",
+            "o1"
+          ]
+        },
+        "deliverySecAgent.maxToolIterations": {
+          "type": "number",
+          "default": 8,
+          "minimum": 1,
+          "maximum": 20,
+          "description": "Maximum number of tool-call iterations per user request. Bounded to prevent hallucinatory loops."
+        }
+      }
+    },
+    "commands": [
+      {
+        "command": "deliverySecAgent.showOutput",
+        "title": "Delivery Sec Agent: Show Output"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "lint": "echo 'lint placeholder — wire up eslint in week 2'",
+    "test": "echo 'test placeholder — unit tests live in Phase 2'"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "@types/vscode": "^1.95.0",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "@vscode/vsce": "^3.9.1"
+  }
+}
